@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "faircam"
+version = "1.0.0"
+description = "Framework for Intersectional Analysis and Quantification of Equity Metrics"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "AGPL-3.0-or-later" }
+authors = [
+    { name = "César Alejandro Millán González", email = "cesaramillan@unicauca.edu.co" },
+]
+keywords = ["equidad algorítmica", "sesgo interseccional", "datos tabulares", "Data-Centric AI"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "scipy>=1.10",
+    "scikit-learn>=1.3",
+    "matplotlib>=3.7",
+    "seaborn>=0.12",
+    "joblib>=1.3",
+    "statsmodels>=0.14",
+    "dcor>=0.6",
+    "pyemd>=1.0",
+]
+
+[project.urls]
+Repository = "https://github.com/texacu10-sys/FairCAM"
+
+[tool.setuptools.packages.find]
+include = ["faircam*"]

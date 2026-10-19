@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "FairCAM: Framework for Intersectional Analysis and Quantification of Equity Metrics"
+message: "Si emplea este software, por favor cite el artículo y el propio software."
+type: software
+authors:
+  - family-names: "Millán González"
+    given-names: "César Alejandro"
+    affiliation: "Universidad del Cauca"
+    orcid: "https://orcid.org/0009-0008-5260-4929"
+version: 1.0.0
+date-released: "2026-10-19"
+license: AGPL-3.0-or-later
+repository-code: "https://github.com/texacu10-sys/FairCAM"
+doi: "10.5281/zenodo.[ID]"
+keywords:
+  - equidad algorítmica
+  - sesgo interseccional
+  - datos tabulares
+  - Data-Centric AI
