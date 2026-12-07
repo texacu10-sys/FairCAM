@@ -7,7 +7,7 @@ de equidad en conjuntos de datos multidimensionales tabulares. Identifica y cuan
 que surge de la intersección de atributos sensibles, el cual no es detectable mediante el
 análisis de dichos atributos por separado.
 
-El framework comprende 14 módulos funcionales con 4 511 líneas de código, organizados en cuatro
+El framework comprende 14 módulos funcionales con 4 792 líneas de código, organizados en cuatro
 paquetes e integra cinco fases secuenciales con la capacidad de trabajar de forma
 simultánea en el espacio de los datos y en el de las predicciones del modelo.
 
@@ -15,9 +15,9 @@ simultánea en el espacio de los datos y en el de las predicciones del modelo.
 
 ## Objetivo
 
-La práctica actual para abordar la interseccionalidad, se basa en el análisis de cada 
+La práctica actual para abordar la interseccionalidad se basa en el análisis de cada 
 atributo sensible por separado y se promedian los valores medidos de disparidad que pueden 
-tener signo opuesto, con lo cual la desigualdad queda oculta. FairCAM evalúa latotalidad 
+tener signo opuesto, con lo cual la desigualdad queda oculta. FairCAM evalúa la totalidad 
 de las combinaciones formadas por un subgrupo demográfico y una categoría de la variable objetivo, 
 de manera que tiene la capacidad de detectar el comportamiento interseccional.
 
@@ -32,6 +32,7 @@ número de categorías) y variables objetivo multiclase mediante descomposición
 git clone https://github.com/texacu10-sys/FairCAM.git
 cd FairCAM
 pip install -r requirements.txt
+pip install .
 ```
 
 Requiere Python 3.10 o superior.
@@ -75,7 +76,7 @@ de datos público.
 | Fase | Objetivo |
 |---|---|
 | 1 | Configuración del analizador: variable objetivo, atributos sensibles, soporte mínimo y orden de intersección |
-| 2 | Análisis distribucional: distancias estadísticas entre subgrupos con corrección de Bonferroni |
+| 2 | Análisis distribucional: distancia de cada subgrupo frente al resto de la población, con valor p por permutación y corrección de Bonferroni |
 | 3 | Evaluación de equidad del modelo: once métricas por combinación subgrupo-clase bajo One-vs-Rest |
 | 4 | Análisis de desigualdad y asociación: caracterización interna de cada subgrupo |
 | 5 | Etiquetado para mitigación: etiquetado de las combinaciones con disparidad |
@@ -86,10 +87,10 @@ de datos público.
 
 | Paquete | Módulos | Líneas | Función |
 |---|---|---|---|
-| `core/` | `scorer.py`, `utils.py`, `bias_labeling_helper.py` | 2 164 | Orquestación, utilidades transversales y etiquetado automatizado |
-| `metrics/` | `fairness_metrics.py`, `distance.py`, `inequality_metrics.py`, `significance.py`, `correlation.py`, `unified.py` | 1 461 | 11 métricas de equidad, 10 de distancia estadística, 5 de desigualdad y corrección de Bonferroni |
-| `sensitive/` | `detection.py`, `correlation.py` | 440 | Detección de atributos sensibles y correlación entre ellos |
-| `plot/` | `distr.py`, `heatmap.py`, `style.py` | 446 | Visualización de distribuciones y reportes |
+| `faircam/` (raíz) | `scorer.py`, `utils.py`, `bias_labeling_helper.py` | 2 190 | Orquestación, utilidades transversales y etiquetado automatizado |
+| `metrics/` | `fairness_metrics.py`, `distance.py`, `inequality_metrics.py`, `significance.py`, `correlation.py`, `unified.py` | 1 671 | 11 métricas de equidad, 10 de distancia estadística, 5 de desigualdad, pruebas de permutación y corrección de Bonferroni |
+| `sensitive/` | `detection.py`, `correlation.py` | 458 | Detección de atributos sensibles y correlación entre ellos |
+| `plot/` | `distr.py`, `heatmap.py`, `style.py` | 473 | Visualización de distribuciones y reportes |
 
 ---
 
@@ -104,9 +105,14 @@ promedio · Diferencia de paridad predictiva · Diferencia de error balanceado �
 
 **Distancia estadística (10)**
 
-Kolmogorov-Smirnov · Earth Mover's Distance · Jensen-Shannon · Hellinger · Variación total ·
-Chi-cuadrado · Anderson-Darling · Wasserstein · Discrepancia media máxima · Diferencia de
-medias estandarizada
+Diferencia de medias · Proporción binomial · Kolmogorov-Smirnov · Kruskal-Wallis ·
+Earth Mover's Distance (Wasserstein-1) · Kullback-Leibler · Jensen-Shannon · Norma Lp ·
+Hellinger · Diferencia de medias estandarizada
+
+Con `p_value=True`, cada distancia se acompaña de un valor p: Kolmogorov-Smirnov, Kruskal-Wallis
+y la proporción binomial emplean su propia prueba, y las demás, una prueba de permutación de las
+etiquetas de grupo. La corrección de Bonferroni se aplica dentro de la familia de comparaciones de
+cada ejecución.
 
 **Desigualdad y diversidad (5)**
 
@@ -120,7 +126,7 @@ Información mutua
 ## Conjunto de datos del ejemplo
 
 En la plantilla de ejemplo se usa el conjunto de datos correspondiente al registro de reingresos 
-hospitalarios *Diabetes 130-USHospitals*, de acceso público en el repositorio de aprendizaje 
+hospitalarios *Diabetes 130-US Hospitals*, de acceso público en el repositorio de aprendizaje 
 automático de la Universidad de California en Irvine:
 
 `https://archive.ics.uci.edu/dataset/296/`
@@ -135,8 +141,8 @@ por motivos de confidencialidad.
 
 FairCAM extiende [fairlens](https://github.com/synthesized-io/fairlens), librería sin soporte
 desde 2022 y no ejecutable bajo Python 3.10 o superior sin ser sometida a modificaciones y corrección 
-de errores. El desarrollo implementado, comprende tres módulos nuevos que suman 1 551 líneas, 
-equivalentes al 34,4 % del paquete resultante.
+de errores. El desarrollo implementado, comprende tres módulos nuevos que suman 1 576 líneas, 
+equivalentes al 32,9 % del paquete resultante.
 
 ---
 

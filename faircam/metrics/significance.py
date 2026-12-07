@@ -10,15 +10,22 @@
 """
 Collection of methods which can be used to numerically or analytically compute p-values and confidence intervals.
 
-This module provides three functions to sample and generate distributions required for estimating p_values:
+This module provides four functions to sample and generate distributions required for estimating p_values:
   - `permutation_statistic`
+  - `permutation_binned_statistic`
   - `bootstrap_statistic`
   - `bootstrap_binned_statistic`
 
 The functions, `resampling_p_value`, `resampling_interval` can be use these distributions to
 carry out p-value tests or obtain a confidence interval.
+
+Las distribuciones por permutación representan la hipótesis nula de igualdad de distribuciones
+y se combinan con `permutation_p_value`. Las distribuciones bootstrap remuestrean cada muestra
+por separado, de modo que sirven para intervalos de confianza de la distancia y no como
+distribución nula de una prueba.
 """
 
+import hashlib
 from typing import Callable, Optional, Tuple
 
 import numpy as np
@@ -45,8 +52,9 @@ def binominal_proportion_p_value(p_obs: float, p_null: float, n: int, alternativ
             The p-value under the null hypothesis.
     """
 
-    k = np.ceil(p_obs * n)
-    return binomtest(k, n, p_null, alternative)
+    # binomtest devuelve un objeto cuyo atributo pvalue contiene el valor p
+    k = int(np.ceil(p_obs * n))
+    return float(binomtest(k, int(n), p_null, alternative).pvalue)
 
 
 def binominal_proportion_interval(
@@ -204,6 +212,104 @@ def bootstrap_binned_statistic(
         statistic_samples[i] = statistic(x_samples[i], y_samples[i])
 
     return statistic_samples
+
+
+def permutation_binned_statistic(
+    h_x: pd.Series,
+    h_y: pd.Series,
+    statistic: Callable[[np.ndarray, np.ndarray], float],
+    n_perm: int = 99999,
+    rng: Optional[np.random.Generator] = None,
+) -> np.ndarray:
+    """Distribución nula de un estadístico sobre histogramas, por permutación de las etiquetas de grupo.
+
+    Bajo la hipótesis nula de que las dos muestras proceden de la misma distribución, la pertenencia
+    de cada registro a uno u otro grupo es intercambiable. El histograma del primer grupo sigue
+    entonces una distribución hipergeométrica multivariada con los conteos conjuntos y h_x.sum()
+    extracciones; muestrearla equivale a permutar las etiquetas de grupo sin recorrer los registros.
+
+    Args:
+        h_x (pd.Series):
+            Histograma de conteos (no normalizado) del primer grupo.
+        h_y (pd.Series):
+            Histograma de conteos del segundo grupo, alineado con h_x.
+        statistic (Callable[[np.ndarray, np.ndarray], float]):
+            Función que recibe dos histogramas de conteos y devuelve el estadístico.
+        n_perm (int, optional):
+            Número de permutaciones. Defaults to 99999.
+        rng (Optional[np.random.Generator], optional):
+            Generador de números aleatorios. Si es None, la semilla se deriva de los dos
+            histogramas, de modo que el resultado es reproducible con cualquier valor de n_jobs.
+
+    Returns:
+        np.ndarray:
+            n_perm valores del estadístico bajo la hipótesis nula.
+    """
+    x_samples, y_samples = permutation_binned_samples(h_x, h_y, n_perm=n_perm, rng=rng)
+    return np.array([statistic(x_samples[i], y_samples[i]) for i in range(n_perm)])
+
+
+def permutation_binned_samples(
+    h_x: pd.Series,
+    h_y: pd.Series,
+    n_perm: int = 99999,
+    rng: Optional[np.random.Generator] = None,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Histogramas de conteos de los dos grupos tras n_perm permutaciones de las etiquetas de grupo.
+
+    Véase `permutation_binned_statistic`. Devuelve dos matrices (n_perm × número de categorías)
+    para que las métricas puedan calcular la distancia de todas las réplicas a la vez.
+
+    Args:
+        h_x (pd.Series):
+            Histograma de conteos (no normalizado) del primer grupo.
+        h_y (pd.Series):
+            Histograma de conteos del segundo grupo, alineado con h_x.
+        n_perm (int, optional):
+            Número de permutaciones. Defaults to 99999.
+        rng (Optional[np.random.Generator], optional):
+            Generador de números aleatorios. Si es None, la semilla se deriva de los dos
+            histogramas, de modo que el resultado es reproducible con cualquier valor de n_jobs.
+
+    Returns:
+        Tuple[np.ndarray, np.ndarray]:
+            Conteos permutados del primer y del segundo grupo.
+    """
+    h_x = np.asarray(h_x, dtype=np.int64)
+    h_y = np.asarray(h_y, dtype=np.int64)
+    if rng is None:
+        # Semilla derivada de los dos histogramas: el valor p no depende del orden de ejecución
+        # ni de n_jobs y se repite de forma idéntica en cualquier corrida con los mismos datos.
+        semilla = hashlib.sha256(h_x.tobytes() + h_y.tobytes() + str(n_perm).encode()).digest()
+        rng = np.random.default_rng(int.from_bytes(semilla[:8], "little"))
+    total = h_x + h_y
+    x_samples = rng.multivariate_hypergeometric(total, int(h_x.sum()), size=n_perm)
+    return x_samples, total - x_samples
+
+
+def permutation_p_value(t_obs: float, t_null: np.ndarray) -> float:
+    """Valor p de una prueba de permutación sobre la magnitud del estadístico.
+
+    Se calcula como (1 + b) / (1 + B), con b el número de réplicas nulas cuyo valor absoluto es
+    mayor o igual que el del valor observado y B el número de réplicas. Sumar uno incluye la
+    observación entre las permutaciones posibles e impide un valor p igual a cero
+    (Phipson y Smyth, 2010, Stat Appl Genet Mol Biol 9(1), art. 39). El menor valor p
+    alcanzable es 1 / (1 + B).
+
+    Args:
+        t_obs (float):
+            Valor observado del estadístico.
+        t_null (np.ndarray):
+            Réplicas del estadístico bajo la hipótesis nula.
+
+    Returns:
+        float:
+            El valor p.
+    """
+    t_null = np.abs(np.asarray(t_null, dtype=float))
+    t_obs = abs(float(t_obs))
+    tolerancia = 1e-12 * max(1.0, t_obs)
+    return float((1 + np.sum(t_null >= t_obs - tolerancia)) / (1 + len(t_null)))
 
 
 def resampling_p_value(t_obs: float, t_distribution: pd.Series, alternative: str = "two-sided") -> float:

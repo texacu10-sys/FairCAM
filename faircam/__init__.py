@@ -9,5 +9,6 @@
 
 from . import metrics, plot, sensitive
 from .scorer import FairnessScorer
+from .version import __version__
 
-__all__ = ["FairnessScorer", "metrics", "plot", "sensitive"]
+__all__ = ["FairnessScorer", "metrics", "plot", "sensitive", "__version__"]

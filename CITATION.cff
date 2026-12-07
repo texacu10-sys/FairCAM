@@ -8,10 +8,9 @@ authors:
     affiliation: "Universidad del Cauca"
     orcid: "https://orcid.org/0009-0008-5260-4929"
 version: 1.0.0
-date-released: "2026-10-19"
+date-released: "2026-12-06"
 license: AGPL-3.0-or-later
 repository-code: "https://github.com/texacu10-sys/FairCAM"
-doi: "10.5281/zenodo.[ID]"
 keywords:
   - equidad algorítmica
   - sesgo interseccional

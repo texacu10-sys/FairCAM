@@ -12,6 +12,7 @@ Collection of metrics, tests that measure the distance, or similarity, between t
 """
 
 import inspect
+import warnings
 from abc import ABC, abstractmethod
 from typing import Dict, Optional, Type, Union
 
@@ -139,17 +140,24 @@ class ContinuousDistanceMetric(DistanceMetric):
     Subclasses must implement a distance method.
     """
 
-    def __init__(self, p_value_test="bootstrap"):
+    def __init__(self, p_value_test="permutation", n_perm: int = 999):
         """Initialize continuous distance metric.
 
         Args:
             p_value_test (str, optional):
-                Choose which method of resampling will be used to compute the p-value. Overidden by metrics
-                such as Kolmogrov Smirnov Distance.
+                Método de remuestreo para el valor p. "permutation" permuta las etiquetas de grupo y
+                representa la hipótesis nula de igualdad de distribuciones. "bootstrap" se conserva
+                por compatibilidad con fairlens: remuestrea cada muestra por separado, de modo que
+                su distribución no representa la hipótesis nula y no debe emplearse como prueba.
+                Las métricas con prueba propia, como Kolmogorov-Smirnov, lo ignoran.
                 Defaults to "permutation".
+            n_perm (int, optional):
+                Número de permutaciones; el menor valor p alcanzable es 1 / (1 + n_perm).
+                Defaults to 999.
         """
 
         self.p_value_test = p_value_test
+        self.n_perm = n_perm
 
     def check_input(self, x: pd.Series, y: pd.Series) -> bool:
         x_dtype = utils.infer_dtype(x).dtype
@@ -159,13 +167,18 @@ class ContinuousDistanceMetric(DistanceMetric):
 
     def p_value(self, x: pd.Series, y: pd.Series) -> float:
         if self.p_value_test == "permutation":
-            ts_distribution = pv.permutation_statistic(x, y, self.distance, n_perm=100)
+            t_null = pv.permutation_statistic(x, y, self.distance, n_perm=self.n_perm)
+            return pv.permutation_p_value(self.distance(x, y), t_null)
         elif self.p_value_test == "bootstrap":
+            warnings.warn(
+                "p_value_test='bootstrap' no representa la hipótesis nula de igualdad de distribuciones; "
+                "se conserva solo por compatibilidad con fairlens.",
+                RuntimeWarning,
+            )
             ts_distribution = pv.bootstrap_statistic(x, y, self.distance, n_samples=1000)
+            return pv.resampling_p_value(self.distance(x, y), ts_distribution)
         else:
             raise ValueError('p_value_test must be one of ["permutation", "bootstrap"]')
-
-        return pv.resampling_p_value(self.distance(x, y), ts_distribution)
 
 
 class CategoricalDistanceMetric(DistanceMetric):
@@ -180,7 +193,7 @@ class CategoricalDistanceMetric(DistanceMetric):
     Subclasses must implement a distance_pdf method.
     """
 
-    def __init__(self, bin_edges: Optional[np.ndarray] = None):
+    def __init__(self, bin_edges: Optional[np.ndarray] = None, n_perm: int = 99999):
         """Initialize categorical distance metric.
 
         Args:
@@ -189,9 +202,15 @@ class CategoricalDistanceMetric(DistanceMetric):
                 to metrics which take the distance space into account.
                 i.e. For bins [0-5, 5-10, 10-15, 15-20], bin_edges would be [0, 5, 10, 15, 20].
                 See numpy.histogram_bin_edges() for more information.
+            n_perm (int, optional):
+                Número de permutaciones de la prueba del valor p. El menor valor p alcanzable es
+                1 / (1 + n_perm) y el error típico de Monte Carlo de un valor p es
+                raíz(p (1 - p) / n_perm). Con 99 999 permutaciones, la corrección de Bonferroni
+                admite familias de hasta 5 000 comparaciones con alfa = 0,05. Defaults to 99999.
         """
 
         self.bin_edges = bin_edges
+        self.n_perm = n_perm
 
     def check_input(self, x: pd.Series, y: pd.Series) -> bool:
         x_dtype = utils.infer_dtype(x).dtype
@@ -224,18 +243,34 @@ class CategoricalDistanceMetric(DistanceMetric):
         ...
 
     def p_value(self, x: pd.Series, y: pd.Series) -> float:
+        """Valor p de la prueba de permutación de las etiquetas de grupo, con la distancia de la métrica.
+
+        La hipótesis nula es que x e y proceden de la misma distribución. La distribución nula se
+        obtiene por permutación exacta de las etiquetas de grupo (muestreo hipergeométrico
+        multivariado de los histogramas) y el valor p es (1 + b) / (1 + n_perm).
+        """
         (h_x, h_y), bin_edges = utils.zipped_hist((x, y), bin_edges=self.bin_edges, normalize=False, ret_bins=True)
+        h_x = np.asarray(h_x, dtype=np.int64)
+        h_y = np.asarray(h_y, dtype=np.int64)
+        x_samples, y_samples = pv.permutation_binned_samples(h_x, h_y, n_perm=self.n_perm)
 
-        def distance_call(h_x, h_y):
+        def normalizar(c):
+            c = np.atleast_2d(c).astype(np.float64)
             with np.errstate(divide="ignore", invalid="ignore"):
-                p = pd.Series(np.nan_to_num(h_x / h_x.sum()))
-                q = pd.Series(np.nan_to_num(h_y / h_y.sum()))
+                return np.nan_to_num(c / c.sum(axis=1, keepdims=True))
 
-            return self.distance_pdf(p, q, bin_edges)
+        t_obs = self.distance_pdf_batch(normalizar(h_x), normalizar(h_y), bin_edges)[0]
+        t_null = self.distance_pdf_batch(normalizar(x_samples), normalizar(y_samples), bin_edges)
 
-        ts_distribution = pv.bootstrap_binned_statistic(h_x, h_y, distance_call, n_samples=100)
+        return pv.permutation_p_value(t_obs, t_null)
 
-        return pv.resampling_p_value(distance_call(h_x, h_y), ts_distribution)
+    def distance_pdf_batch(self, p: np.ndarray, q: np.ndarray, bin_edges: Optional[np.ndarray]) -> np.ndarray:
+        """Distancia fila a fila entre dos matrices de histogramas normalizados.
+
+        La implementación por defecto aplica distance_pdf a cada fila; las métricas con forma
+        cerrada la sustituyen por un cálculo vectorizado con el mismo resultado.
+        """
+        return np.array([self.distance_pdf(p[i], q[i], bin_edges) for i in range(len(p))])
 
 
 class MeanDistance(ContinuousDistanceMetric):
@@ -327,6 +362,13 @@ class EarthMoversDistance(CategoricalDistanceMetric):
 
         return pyemd.emd(p, q, distance_matrix)
 
+    def distance_pdf_batch(self, p: np.ndarray, q: np.ndarray, bin_edges: Optional[np.ndarray]) -> np.ndarray:
+        if bin_edges is None:
+            # Con costo de transporte 1 entre categorías distintas, la EMD coincide con la distancia
+            # de variación total: 1 - suma(min(p, q)) = suma(|p - q|) / 2.
+            return 0.5 * np.abs(p - q).sum(axis=1)
+        return super().distance_pdf_batch(p, q, bin_edges)
+
     @property
     def id(self) -> str:
         return "emd"
@@ -340,6 +382,9 @@ class KullbackLeiblerDivergence(CategoricalDistanceMetric):
     def distance_pdf(self, p: pd.Series, q: pd.Series, bin_edges: Optional[np.ndarray]) -> float:
         return entropy(np.array(p), np.array(q))
 
+    def distance_pdf_batch(self, p: np.ndarray, q: np.ndarray, bin_edges: Optional[np.ndarray]) -> np.ndarray:
+        return entropy(p, q, axis=1)
+
     @property
     def id(self) -> str:
         return "kl_divergence"
@@ -352,6 +397,9 @@ class JensenShannonDivergence(CategoricalDistanceMetric):
 
     def distance_pdf(self, p: pd.Series, q: pd.Series, bin_edges: Optional[np.ndarray]) -> float:
         return jensenshannon(p, q)
+
+    def distance_pdf_batch(self, p: np.ndarray, q: np.ndarray, bin_edges: Optional[np.ndarray]) -> np.ndarray:
+        return jensenshannon(p, q, axis=1)
 
     @property
     def id(self) -> str:
@@ -380,6 +428,9 @@ class Norm(CategoricalDistanceMetric):
     def distance_pdf(self, p: pd.Series, q: pd.Series, bin_edges: Optional[np.ndarray]) -> float:
         return np.linalg.norm(p - q, ord=self.ord)
 
+    def distance_pdf_batch(self, p: np.ndarray, q: np.ndarray, bin_edges: Optional[np.ndarray]) -> np.ndarray:
+        return np.linalg.norm(p - q, ord=self.ord, axis=1)
+
     @property
     def id(self) -> str:
         return "norm"
@@ -392,6 +443,9 @@ class HellingerDistance(CategoricalDistanceMetric):
 
     def distance_pdf(self, p: pd.Series, q: pd.Series, bin_edges: Optional[np.ndarray]) -> float:
         return np.linalg.norm(np.sqrt(p) - np.sqrt(q)) / np.sqrt(2)
+
+    def distance_pdf_batch(self, p: np.ndarray, q: np.ndarray, bin_edges: Optional[np.ndarray]) -> np.ndarray:
+        return np.linalg.norm(np.sqrt(p) - np.sqrt(q), axis=1) / np.sqrt(2)
 
     @property
     def id(self) -> str:
