@@ -9,6 +9,7 @@ authors:
     orcid: "https://orcid.org/0009-0008-5260-4929"
 version: 1.0.0
 date-released: "2026-12-06"
+doi: "10.5281/zenodo.24945876"
 license: AGPL-3.0-or-later
 repository-code: "https://github.com/texacu10-sys/FairCAM"
 keywords:

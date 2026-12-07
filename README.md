@@ -164,6 +164,8 @@ Si se emplea FairCAM en un trabajo académico, cite el artículo y el software:
 
 ```
 [Referencia del artículo, pendiente de publicación]
+
+Millán González, C. A. (2026). FairCAM (versión 1.0.0) [Software]. Zenodo. https://doi.org/10.5281/zenodo.24945876
 ```
 
 El archivo `CITATION.cff` contiene los metadatos de cita en formato legible por máquina.
