@@ -7,6 +7,6 @@
 # como la publica la Free Software Foundation. Se distribuye con la esperanza de
 # que resulte útil, SIN NINGUNA GARANTÍA. Véase el archivo LICENSE.
 
-version = '1.0.0'
+version = '1.0.1'
 version_tuple = (1, 0, 0)
 __version__ = version

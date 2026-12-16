@@ -2,31 +2,32 @@
 
 **Framework for Intersectional Analysis and Quantification of Equity Metrics**
 
-FairCAM es un framework de código abierto en Python para el análisis interseccional exhaustivo
-de equidad en conjuntos de datos multidimensionales tabulares. Identifica y cuantifica el sesgo
-que surge de la intersección de atributos sensibles, el cual no es detectable mediante el
-análisis de dichos atributos por separado.
+Spanish version: [README.es.md](README.es.md)
 
-El framework comprende 14 módulos funcionales con 4 792 líneas de código, organizados en cuatro
-paquetes e integra cinco fases secuenciales con la capacidad de trabajar de forma
-simultánea en el espacio de los datos y en el de las predicciones del modelo.
+FairCAM is an open-source Python framework for exhaustive intersectional fairness analysis in
+multidimensional tabular datasets. It identifies and quantifies the bias that arises from the
+intersection of sensitive attributes, which cannot be detected by analyzing those attributes
+separately.
 
----
-
-## Objetivo
-
-La práctica actual para abordar la interseccionalidad se basa en el análisis de cada 
-atributo sensible por separado y se promedian los valores medidos de disparidad que pueden 
-tener signo opuesto, con lo cual la desigualdad queda oculta. FairCAM evalúa la totalidad 
-de las combinaciones formadas por un subgrupo demográfico y una categoría de la variable objetivo, 
-de manera que tiene la capacidad de detectar el comportamiento interseccional.
-
-El framework es capaz de procesar atributos sensibles de naturaleza no binaria (sin restricción sobre el
-número de categorías) y variables objetivo multiclase mediante descomposición One-vs-Rest.
+The framework comprises 14 functional modules (4,792 lines of code, including license headers)
+organized into four packages, and it integrates five sequential phases that operate on both the
+data space and the model prediction space.
 
 ---
 
-## Instalación
+## Purpose
+
+Current practice for addressing intersectionality relies on analyzing each sensitive attribute
+separately and averaging the measured disparity values, which may have opposite signs, so that
+the inequality remains hidden. FairCAM evaluates every combination of a demographic subgroup and
+a category of the target variable, which allows it to detect intersectional behavior.
+
+The framework handles non-binary sensitive attributes (with no restriction on the number of
+categories) and multiclass target variables through One-vs-Rest decomposition.
+
+---
+
+## Installation
 
 ```bash
 git clone https://github.com/texacu10-sys/FairCAM.git
@@ -35,147 +36,148 @@ pip install -r requirements.txt
 pip install .
 ```
 
-Requiere Python 3.10 o superior.
+Requires Python 3.10 or later.
 
 ---
 
-## Uso
+## Usage
 
 ```python
 import pandas as pd
 from faircam import FairnessScorer
 
-d = pd.read_csv("datos.csv")
+d = pd.read_csv("data.csv")
 
 scorer = FairnessScorer(
     df=d,
-    target_attr="diagnostico",
-    sensitive_attrs=["edad", "sexo", "etnia"],
+    target_attr="diagnosis",
+    sensitive_attrs=["age", "sex", "ethnicity"],
     min_count=10,
     max_comb=3,
 )
 
-# Fase 2 · análisis distribucional
+# Phase 2 · distributional analysis
 distrib = scorer.distribution_score(metric="auto", p_value=True)
 
-# Fase 3 · evaluación de equidad del modelo
-informe = scorer.fairness_report(
+# Phase 3 · model fairness evaluation
+report = scorer.fairness_report(
     true_label_col="y_true",
     pred_label_col="y_pred",
     min_group_count=50,
 )
 ```
 
-La plantilla `examples/faircam_diabetes_130us.ipynb` ejecuta las cinco fases sobre un conjunto
-de datos público.
+The template notebook `examples/faircam_diabetes_130us.ipynb` runs the five phases on a public
+dataset.
 
 ---
 
-## Fases
+## Phases
 
-| Fase | Objetivo |
+| Phase | Purpose |
 |---|---|
-| 1 | Configuración del analizador: variable objetivo, atributos sensibles, soporte mínimo y orden de intersección |
-| 2 | Análisis distribucional: distancia de cada subgrupo frente al resto de la población, con valor p por permutación y corrección de Bonferroni |
-| 3 | Evaluación de equidad del modelo: once métricas por combinación subgrupo-clase bajo One-vs-Rest |
-| 4 | Análisis de desigualdad y asociación: caracterización interna de cada subgrupo |
-| 5 | Etiquetado para mitigación: etiquetado de las combinaciones con disparidad |
+| 1 | Analyzer configuration: target variable, sensitive attributes, minimum support, and intersection order |
+| 2 | Distributional analysis: distance between each subgroup and the rest of the population, with a permutation p-value and Bonferroni correction |
+| 3 | Model fairness evaluation: eleven metrics per subgroup-class combination under One-vs-Rest |
+| 4 | Inequality and association analysis: internal characterization of each subgroup |
+| 5 | Labeling for mitigation: labeling of the combinations with disparity |
 
 ---
 
-## Arquitectura
+## Architecture
 
-| Paquete | Módulos | Líneas | Función |
+| Package | Modules | Lines | Function |
 |---|---|---|---|
-| `faircam/` (raíz) | `scorer.py`, `utils.py`, `bias_labeling_helper.py` | 2 190 | Orquestación, utilidades transversales y etiquetado automatizado |
-| `metrics/` | `fairness_metrics.py`, `distance.py`, `inequality_metrics.py`, `significance.py`, `correlation.py`, `unified.py` | 1 671 | 11 métricas de equidad, 10 de distancia estadística, 5 de desigualdad, pruebas de permutación y corrección de Bonferroni |
-| `sensitive/` | `detection.py`, `correlation.py` | 458 | Detección de atributos sensibles y correlación entre ellos |
-| `plot/` | `distr.py`, `heatmap.py`, `style.py` | 473 | Visualización de distribuciones y reportes |
+| `faircam/` (root) | `scorer.py`, `utils.py`, `bias_labeling_helper.py` | 2,190 | Orchestration, cross-cutting utilities, and automated labeling |
+| `metrics/` | `fairness_metrics.py`, `distance.py`, `inequality_metrics.py`, `significance.py`, `correlation.py`, `unified.py` | 1,671 | 11 fairness metrics, 10 statistical distance metrics, 5 inequality metrics, permutation tests, and Bonferroni correction |
+| `sensitive/` | `detection.py`, `correlation.py` | 458 | Detection of sensitive attributes and correlation between them |
+| `plot/` | `distr.py`, `heatmap.py`, `style.py` | 473 | Visualization of distributions and reports |
+
+Line counts include the license header of each module.
 
 ---
 
-## Métricas implementadas
+## Implemented metrics
 
-**Equidad de grupo (11), con descomposición One-vs-Rest para variables multiclase**
+**Group fairness (11), with One-vs-Rest decomposition for multiclass variables**
 
-Diferencia de paridad estadística · Razón de impacto dispar · Diferencia de igualdad de
-oportunidad · Diferencia de tasa de falsos positivos · Diferencia de tasa de falsos negativos ·
-Diferencia de tasa de verdaderos negativos · Diferencia de odds igualados · Diferencia de odds
-promedio · Diferencia de paridad predictiva · Diferencia de error balanceado · Odds Ratio
+Statistical parity difference · Disparate impact ratio · Equal opportunity difference ·
+False positive rate difference · False negative rate difference · True negative rate difference ·
+Equalized odds difference · Average odds difference · Predictive parity difference ·
+Balanced error rate difference · Odds ratio
 
-**Distancia estadística (10)**
+**Statistical distance (10)**
 
-Diferencia de medias · Proporción binomial · Kolmogorov-Smirnov · Kruskal-Wallis ·
-Earth Mover's Distance (Wasserstein-1) · Kullback-Leibler · Jensen-Shannon · Norma Lp ·
-Hellinger · Diferencia de medias estandarizada
+Mean difference · Binomial proportion · Kolmogorov-Smirnov · Kruskal-Wallis ·
+Earth Mover's Distance (Wasserstein-1) · Kullback-Leibler · Jensen-Shannon · Lp norm ·
+Hellinger · Standardized mean difference
 
-Con `p_value=True`, cada distancia se acompaña de un valor p: Kolmogorov-Smirnov, Kruskal-Wallis
-y la proporción binomial emplean su propia prueba, y las demás, una prueba de permutación de las
-etiquetas de grupo. La corrección de Bonferroni se aplica dentro de la familia de comparaciones de
-cada ejecución.
+With `p_value=True`, each distance is accompanied by a p-value: Kolmogorov-Smirnov, Kruskal-Wallis,
+and the binomial proportion use their own test, and the others use a permutation test of the group
+labels. The Bonferroni correction is applied within the family of comparisons of each run.
 
-**Desigualdad y diversidad (5)**
+**Inequality and diversity (5)**
 
-Índice de Theil · Entropía de Shannon · Impureza de Gini · Concentración de Simpson ·
-Información mutua
+Theil index · Shannon entropy · Gini impurity · Simpson concentration · Mutual information
 
-(El índice de Theil solo para variables numéricas; otras sobre variables categóricas).
+(The Theil index applies only to numerical variables; the others apply to categorical variables.)
 
 ---
 
-## Conjunto de datos del ejemplo
+## Example dataset
 
-En la plantilla de ejemplo se usa el conjunto de datos correspondiente al registro de reingresos 
-hospitalarios *Diabetes 130-US Hospitals*, de acceso público en el repositorio de aprendizaje 
-automático de la Universidad de California en Irvine:
+The example template uses the *Diabetes 130-US Hospitals* hospital readmission dataset, publicly
+available in the UC Irvine Machine Learning Repository:
 
 `https://archive.ics.uci.edu/dataset/296/`
 
-El conjunto de datos del caso de uso que se reporta en el artículo científico es de 
-titularidad de la Secretaría de Salud Departamental del Cauca y no puede compartirse 
-por motivos de confidencialidad.
+The dataset of the use case reported in the scientific article is owned by the Secretaría de Salud
+Departamental del Cauca (Cauca Departmental Health Secretariat) and cannot be shared for
+confidentiality reasons.
 
 ---
 
-## Origen
+## Origin
 
-FairCAM extiende [fairlens](https://github.com/synthesized-io/fairlens), librería sin soporte
-desde 2022 y no ejecutable bajo Python 3.10 o superior sin ser sometida a modificaciones y corrección 
-de errores. El desarrollo implementado, comprende tres módulos nuevos que suman 1 576 líneas, 
-equivalentes al 32,9 % del paquete resultante.
-
----
-
-## Licencia
-
-Este software se distribuye bajo **GNU Affero General Public License v3.0** (AGPL-3.0).
-
-Cualquier obra derivada que se distribuya o se ofrezca como servicio debe publicarse bajo la
-misma licencia. El texto íntegro figura en el archivo `LICENSE`.
-
-**Licencia comercial.** Quien requiera condiciones distintas a las que la AGPL-3.0 establece
-puede solicitar una licencia comercial mediante el correo de contacto que figura más abajo.
+FairCAM extends [fairlens](https://github.com/synthesized-io/fairlens), a library unsupported
+since 2022 that does not run under Python 3.10 or later without modifications and bug fixes.
+The new development comprises three new modules totaling 1,576 lines, equivalent to 32.9% of the
+resulting package.
 
 ---
 
-## Cómo citar
+## License
 
-Si se emplea FairCAM en un trabajo académico, cite el artículo y el software:
+This software is distributed under the **GNU Affero General Public License v3.0** (AGPL-3.0).
+
+Any derivative work that is distributed or offered as a service must be released under the same
+license. The full text is available in the `LICENSE` file.
+
+**Commercial license.** Anyone who requires terms other than those established by the AGPL-3.0
+may request a commercial license through the contact email below.
+
+---
+
+## How to cite
+
+If FairCAM is used in academic work, please cite both the article and the software:
 
 ```
-[Referencia del artículo, pendiente de publicación]
+[Article reference, pending publication]
 
-Millán González, C. A. (2026). FairCAM (versión 1.0.0) [Software]. Zenodo. https://doi.org/10.5281/zenodo.24945876
+Millán González, C. A. (2026). FairCAM: Framework for Intersectional Analysis and
+Quantification of Equity Metrics [Software]. Zenodo.
+https://doi.org/10.5281/zenodo.24945875
 ```
 
-El archivo `CITATION.cff` contiene los metadatos de cita en formato legible por máquina.
+The `CITATION.cff` file contains the citation metadata in machine-readable format.
 
 ---
 
-## Autores
+## Author
 
 César Alejandro Millán González · Universidad del Cauca
 
-Grupo de Investigación en Ingeniería Telemática, Departamento de Telemática, Popayán, Colombia.
+Telematics Engineering Research Group, Department of Telematics, Popayán, Colombia.
 
-**Contacto:** cesaramillan@unicauca.edu.co
+**Contact:** cesaramillan@unicauca.edu.co
